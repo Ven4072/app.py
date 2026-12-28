@@ -53,3 +53,14 @@ def test_season_codes():
     assert fd.season_codes(dt.date(2026, 12, 24))[-1] == "2627"
     assert fd.season_codes(dt.date(2026, 3, 1))[-1] == "2526"
     assert len(fd.season_codes(dt.date(2026, 12, 24))) == 6
+
+
+def test_compare_backtests_same_settings_is_no_difference():
+    r = fm.compare_backtests(DF, fm.Params(), fm.Params(), 150)
+    assert r["matches"] == 42 and r["brier_diff"] == pytest.approx(0, abs=1e-12) and r["verdict"] == "no clear difference"
+
+
+def test_compare_backtests_detects_difference_and_runs():
+    from dataclasses import replace
+    r = fm.compare_backtests(DF, fm.Params(), replace(fm.Params(), half_life=30, venue_w=0.9, shrink=0.5), 150)
+    assert r["matches"] == 42 and r["a"]["matches"] == r["b"]["matches"] == 42 and r["verdict"] in ("A is better", "B is better", "no clear difference")

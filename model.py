@@ -302,3 +302,18 @@ def calibration(bt: pd.DataFrame) -> pd.DataFrame:
                      "Average confidence": s.top.mean() if len(s) else np.nan,
                      "Actually right": s.correct.mean() if len(s) else np.nan})
     return pd.DataFrame(rows)
+
+
+def compare_backtests(df: pd.DataFrame, pa: Params, pb: Params, n: int = 150) -> dict:
+    """Run two settings on the same matches. Reports each summary plus a paired test on Brier score differences."""
+    a, sa = backtest(df, pa, n)
+    b, sb = backtest(df, pb, n)
+    if a.empty or b.empty:
+        return {}
+    k = ["date", "home", "away"]
+    j = a[k + ["brier", "logloss", "correct"]].merge(b[k + ["brier", "logloss", "correct"]], on=k, suffixes=("_a", "_b"))
+    d = (j["brier_b"] - j["brier_a"])          # negative = B is better
+    se = float(d.std(ddof=1) / math.sqrt(len(d))) if len(d) > 1 else float("nan")
+    z = float(d.mean() / se) if se and not math.isnan(se) and se > 0 else float("nan")
+    return dict(a=sa, b=sb, matches=len(j), brier_diff=float(d.mean()), brier_diff_se=se, z=z,
+                verdict=("B is better" if z < -2 else "A is better" if z > 2 else "no clear difference") if not math.isnan(z) else "no clear difference")
