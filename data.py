@@ -105,3 +105,38 @@ def demo_data() -> pd.DataFrame:
                                  rnd.randint(0, 3), rnd.randint(0, 2)))
                     k += 1
     return pd.DataFrame(rows, columns=["date", "home", "away", "hg", "ag"])
+
+
+FIXTURE_ODDS_COLS = ["AvgH", "AvgD", "AvgA", "Avg>2.5", "Avg<2.5", "B365H", "B365D", "B365A", "B365>2.5", "B365<2.5"]
+DIV_TO_LEAGUE = {code: f"{c} - {l}" for c, l, code, kind in LEAGUES if kind == "M"}
+
+
+def fetch_fixtures() -> pd.DataFrame:
+    """Upcoming fixtures (main leagues only) from football-data.co.uk/fixtures.csv, with odds when present.
+
+    The site collects these odds on Friday afternoons (weekend games) and Tuesday afternoons (midweek games).
+    Columns: date, time, code, league, home, away, plus any odds columns found.
+    """
+    raw = _read(f"{BASE}/fixtures.csv")
+    cols = ["date", "time", "code", "league", "home", "away"] + FIXTURE_ODDS_COLS
+    if raw is None or not {"Div", "Date", "HomeTeam", "AwayTeam"} <= set(raw.columns):
+        return pd.DataFrame(columns=cols)
+    out = pd.DataFrame({
+        "date": pd.to_datetime(raw["Date"], dayfirst=True, errors="coerce"),
+        "time": raw["Time"] if "Time" in raw.columns else "",
+        "code": raw["Div"], "home": raw["HomeTeam"], "away": raw["AwayTeam"]})
+    out["league"] = out["code"].map(DIV_TO_LEAGUE)
+    for c in FIXTURE_ODDS_COLS:
+        out[c] = pd.to_numeric(raw[c], errors="coerce") if c in raw.columns else float("nan")
+    out = out.dropna(subset=["date", "home", "away", "league"])
+    return out.drop_duplicates(["date", "home", "away"]).sort_values(["date", "time"]).reset_index(drop=True)[cols]
+
+
+def demo_fixtures() -> pd.DataFrame:
+    """Made-up upcoming fixtures for demo mode."""
+    d = pd.Timestamp.today().normalize() + pd.Timedelta(days=1)
+    rows = [(d, "15:00", "E0", "England - Premier League", "Sample Lions", "Sample Hawks", 2.1, 3.4, 3.6, 1.9, 1.9, *[float("nan")] * 5),
+            (d, "17:30", "E0", "England - Premier League", "Sample Wolves", "Sample Bears", 2.6, 3.3, 2.8, 2.1, 1.75, *[float("nan")] * 5),
+            (d + pd.Timedelta(days=1), "20:00", "E0", "England - Premier League", "Sample Bears", "Sample Lions", 3.3, 3.4, 2.2, 1.85, 1.95, *[float("nan")] * 5)]
+    cols = ["date", "time", "code", "league", "home", "away"] + FIXTURE_ODDS_COLS
+    return pd.DataFrame(rows, columns=cols)
