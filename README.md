@@ -59,8 +59,11 @@ One-time setup, about 15 minutes. Menu names on Google's site may differ slightl
 6. Copy the sheet's ID: the long text in its web address between `/d/` and `/edit`.
 7. In Streamlit Cloud, open your app > **Settings > Secrets** and paste the contents of `secrets.toml.example`,
    filled in with your own `sheet_id`, a password of your choice, and the values from the key file. Save.
-8. The app restarts. In the **Tickets** tab you should see "Connected to Google Sheets". Tickets then save automatically
+8. Use **Manage app > Reboot app**. (The app remembers a failed start until it is rebooted.) In the **Tickets** tab you should see "Connected to Google Sheets". Tickets then save automatically
    (tabs named `tickets` and `slip`, plus a `_backup` copy of the previous version) and load when you open the app.
+
+If the Tickets tab still says storage is not set up, it now lists the Secrets names it found and what is missing. The most common mistake is
+writing `sheet_id` below the `[gcp_service_account]` line.
 
 Set a password (`app_password`): your app's web address is public, and with storage connected a stranger could otherwise
 change your tickets. If something is wrong (sheet not shared, wrong ID) the app shows the error and falls back to CSV downloads.

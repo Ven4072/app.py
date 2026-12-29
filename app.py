@@ -38,17 +38,27 @@ if _pw and not st.session_state.get("authed"):
 
 
 @st.cache_resource
+def _make_store(_sa, sid):
+    return sg.Store(sg.SheetsBackend(dict(_sa), sid))   # failures are not cached, so a fixed Secrets box works after a reboot
+
+
 def get_store():
+    """Returns (store, error text, list of missing secret names, names of the secrets that were found)."""
     sa, sid = secret("gcp_service_account"), secret("sheet_id")
-    if not sa or not sid:
-        return None, None
     try:
-        return sg.Store(sg.SheetsBackend(dict(sa), str(sid))), None
+        found = sorted(str(k) for k in st.secrets.keys())
+    except Exception:
+        found = []
+    missing = [k for k, v in (("sheet_id", sid), ("gcp_service_account", sa)) if not v]
+    if missing:
+        return None, None, missing, found
+    try:
+        return _make_store(sa, str(sid)), None, [], found
     except Exception as e:  # wrong sheet id, sheet not shared, bad key...
-        return None, f"{type(e).__name__}: {e}"
+        return None, f"{type(e).__name__}: {e}", [], found
 
 
-STORE, STORE_ERR = get_store()
+STORE, STORE_ERR, STORE_MISSING, SECRETS_FOUND = get_store()
 
 pct = lambda x: "-" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.0%}"
 pct1 = lambda x: "-" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.1%}"
@@ -448,8 +458,12 @@ with tab_bets:
                 st.error(f"Could not reload: {type(e).__name__}: {e}")
     elif STORE_ERR or st.session_state.get("store_msg"):
         st.error(f"Google Sheets storage is not working. {STORE_ERR or st.session_state.get('store_msg')} Your tickets are kept in this session only: use the CSV download.")
+    elif STORE_MISSING and len(STORE_MISSING) < 2:
+        hint = (" Put `sheet_id = \"...\"` ABOVE the `[gcp_service_account]` line, otherwise it is read as part of that section." if "sheet_id" in STORE_MISSING else "")
+        st.error(f"Storage is half set up. Missing from Secrets: {', '.join(STORE_MISSING)}.{hint} Secrets found: {', '.join(SECRETS_FOUND) or 'none'}.")
     else:
-        st.info("Google Sheets storage is not set up, so tickets are kept in this session only. Use the CSV download, or follow the README to set up storage.")
+        st.info("Google Sheets storage is not set up, so tickets are kept in this session only. Use the CSV download, or follow the README. "
+                f"Secrets found by the app (names only): {', '.join(SECRETS_FOUND) or 'none'}. If you already saved them, use Manage app > Reboot app.")
     up = st.file_uploader("Load saved tickets (CSV)", type="csv", key="legs_up")
     if up is not None and st.session_state.get("legs_up_name") != up.name:
         st.session_state["legs"] = tk.normalise_legs(pd.read_csv(up))
